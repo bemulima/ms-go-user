@@ -4,9 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/example/user-service/internal/domain"
 	"io"
 	"strings"
+
+	"github.com/example/user-service/internal/domain"
 )
 
 const userBase = "/api/user/v1/users"
