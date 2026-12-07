@@ -1,3 +1,4 @@
+// Command ms-go-user-cli provides owner operations for user profiles and status.
 package main
 
 import (

@@ -162,9 +162,9 @@ func OwnerRequest(ctx context.Context, method, path string, body json.RawMessage
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, &HTTPError{Status: resp.StatusCode}
 	}
-	const max = 8 << 20
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, max+1))
-	if err != nil || len(raw) > max {
+	const maxResponseBytes = 8 << 20
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	if err != nil || len(raw) > maxResponseBytes {
 		return nil, errors.New("incomplete or oversized owner response; inspect owner before retry")
 	}
 	if len(raw) == 0 {
