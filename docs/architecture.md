@@ -16,3 +16,51 @@ The adapter rejects non-HTTP(S) URLs, missing hosts, invalid ports, credentials,
 paths (including a trailing slash), queries, and fragments before any HTTP call.
 The constructor keeps the Client interface and returns configuration errors from
 all client operations.
+
+## TEST student inspection
+
+[Business #87](https://github.com/bemulima/learning-platform-business/issues/87)
+adds an in-process read operation. In a trusted TEST composition use
+`postgres.NewFixtureInspector(db, publicKey, guard)` with a dedicated read-only
+User PostgreSQL pool and an independently provisioned Ed25519 verification key.
+The composition must keep the owner lease and data isolation in force through
+both owner inspections. Each User lookup includes profile loading under
+read-only repeatable-read isolation. A nested transaction or failed commit
+cannot establish absence. Supply a deadline to
+`Inspect(ctx, grant, signature, seedKey, email)`. No endpoint, CLI flag,
+automatic startup, write permission or new persistence object is added.
+
+Both owners verify the same Ed25519 signature over the exact bytes of
+`json.Marshal(fixture.Grant)` in [field order](../internal/usecase/fixture/inspect.go).
+Schema `fixture.test.v1` includes both pinned revisions, the namespace, run ID,
+reviewed data digest, SHA-256 of seed key + NUL + exact test email, principal,
+action, target status and issued/expiry Unix seconds. The maximum lifetime is
+300 seconds. The empty seed principal is serialized explicitly. A future wire
+adapter must reject noncanonical or ambiguous input before creating this value.
+
+The owner guard must independently check the current dedicated database,
+revisions, active lease, reviewed run and fixture, applicable owner authority,
+isolation, student role and data readiness. It runs before the first lookup,
+between email and ID lookups, and before returning a result. A guard derived
+from caller fields, an environment flag or a health check is invalid.
+Signing, key provisioning and qualification of the protected host remain
+separate operator responsibilities. Never include the input, signatures,
+private data or repository diagnostics in evidence.
+
+| Signed action | Required User observation |
+| --- | --- |
+| `seed` | Empty principal. Only an explicit missing record yields ABSENT. The request can target NEW_USER or ACTIVE. |
+| `reuse` | PRESENT requires the signed UUID, email, profile ownership, active flag and exact NEW_USER or ACTIVE status. |
+| `activate` | After allocation, a fresh grant must name that UUID and target ACTIVE. PRESENT requires the same account currently in NEW_USER. |
+
+A mismatch yields CONFLICT. Unverified state, failed lookup, expired authority
+or isolation drift yields UNKNOWN. Both stop the operation. Auth separately
+checks the matching account and credentials under the same grant. Only matched
+owner observations within the same lease can support an admission decision.
+This check never authorizes a subsequent unconditional PATCH. Any future write
+must enforce the same principal and expected status atomically at application
+time and use the approved Gateway path.
+
+The [grant tests](../internal/usecase/fixture/inspect_test.go) and
+[adapter tests](../internal/infrastructure/persistence/postgres/user_fixture_test.go)
+use ephemeral keys and synthetic reads. They require no live data.
