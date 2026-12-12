@@ -3,10 +3,12 @@ package postgres
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"database/sql"
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -115,8 +117,24 @@ func TestFixtureAdapterUsesSilentOwnerLookup(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	raw, _ := json.Marshal(g)
-	state, err := inspector.Inspect(ctx, g, ed25519.Sign(priv, raw), "student", "student@example.test")
-	if state != fixture.Absent || err != nil || calls != 1 || d.reads != 1 || db.Logger == logger.Discard {
+	authority, signer, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clear(signer)
+	lease := strings.Repeat("3", 64)
+	// Render the owner decision independently of the inspector's encoder.
+	message := fmt.Sprintf(`{"schema":"fixture.approval.v1","owner":"ms-go-user","lease_sha256":"%s","grant_key_sha256":"%x","permission":"student.seed","before":"ABSENT","grant":%s}`, lease, sha256.Sum256(pub), raw)
+	approval := ed25519.Sign(signer, []byte(message))
+	defer clear(approval)
+	reads := 0
+	admission, err := inspector.BindAdmission(authority, func(context.Context) (string, []byte, error) { reads++; return lease, approval, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := admission.Read(ctx, raw, ed25519.Sign(priv, raw), lease, "student", "student@example.test")
+
+	if state != "ABSENT" || reads != 2 || err != nil || calls != 1 || d.reads != 1 || db.Logger == logger.Discard {
 		t.Fatalf("read %s %v calls=%d", state, err, calls)
 	}
 	d.failCommit = true
