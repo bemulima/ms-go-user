@@ -26,3 +26,5 @@ keys, a durable intent and exclusive lease. Recheck the joint decision at
 the commit boundary. Readback within the same operation must retain the
 same pools and lease. Separate recovery requires a fresh read decision
 for the original run. No CLI, HTTP or NATS endpoint is added.
+
+Run `make erl-owner-unit` for the TEST decision code and its tests. The default server build excludes these files.
