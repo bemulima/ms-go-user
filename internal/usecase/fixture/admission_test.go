@@ -32,7 +32,7 @@ func TestSignedOwnerAdmission(t *testing.T) {
 			defer clear(signer)
 			lease := strings.Repeat("3", 64)
 			calls := 0
-			current := func(c context.Context) (string, []byte, error) {
+			current := func(context.Context) (string, []byte, error) {
 				calls++
 				if name == "revoked" || name == "after-read" && calls >= 2 || strings.HasSuffix(name, "-between") && calls == 2 || strings.HasSuffix(name, "-final") && calls == 3 {
 					return "", nil, errors.New("private policy failure")
@@ -111,7 +111,7 @@ func TestSignedOwnerAdmission(t *testing.T) {
 					t.Fatalf("unexpected owner result %s calls=%d", got, calls)
 				}
 			default:
-				if got != string(Unknown) || e != denied {
+				if got != string(Unknown) || e != errDenied {
 					t.Fatal("unconfirmed read exposed state")
 				}
 				if strings.HasSuffix(name, "-final") {

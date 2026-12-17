@@ -62,6 +62,7 @@ var ErrNotFound = errors.New("fixture not found")
 // State is safe to report without disclosing any fixture identifiers.
 type State string
 
+// Possible fixture observation states.
 const (
 	Absent   State = "ABSENT"
 	Present  State = "PRESENT"
@@ -70,8 +71,8 @@ const (
 )
 
 var (
-	denied           = errors.New("user fixture unverified")
-	mismatch         = errors.New("user fixture conflict")
+	errDenied        = errors.New("user fixture unverified")
+	errMismatch      = errors.New("user fixture conflict")
 	namespacePattern = regexp.MustCompile(`^erl-[a-z0-9-]{1,59}$`)
 	uuidPattern      = regexp.MustCompile(`^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$`)
 	keyPattern       = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
@@ -121,11 +122,11 @@ type Inspector struct {
 // NewInspector requires an independently provisioned TEST verification key.
 func NewInspector(key ed25519.PublicKey, guard Guard, users Reader) (*Inspector, error) {
 	if len(key) != ed25519.PublicKeySize || guard == nil || users == nil {
-		return nil, denied
+		return nil, errDenied
 	}
 	point := [ed25519.PublicKeySize]byte(key)
 	if point == [ed25519.PublicKeySize]byte{} || point == [ed25519.PublicKeySize]byte{1} {
-		return nil, denied
+		return nil, errDenied
 	}
 	return &Inspector{key: append(ed25519.PublicKey(nil), key...), guard: guard, users: users, now: time.Now}, nil
 }
@@ -145,27 +146,27 @@ func (i *Inspector) trusted(ctx context.Context, g Grant) bool {
 // for the UUID allocated by Auth and the current NEW_USER record.
 func (i *Inspector) Inspect(ctx context.Context, g Grant, signature []byte, key, email string) (State, error) {
 	if i == nil || i.now == nil || ctx == nil || ctx.Err() != nil || !g.valid(key, email) {
-		return Unknown, denied
+		return Unknown, errDenied
 	}
 	if _, ok := ctx.Deadline(); !ok {
-		return Unknown, denied
+		return Unknown, errDenied
 	}
 	raw, err := json.Marshal(g)
 	now := i.now()
 	if err != nil || now.Unix() < g.IssuedAt || now.Unix() >= g.ExpiresAt || !ed25519.Verify(i.key, raw, signature) {
-		return Unknown, denied
+		return Unknown, errDenied
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Unix(g.ExpiresAt, 0).Sub(now))
 	defer cancel()
 	if !i.trusted(ctx, g) {
-		return Unknown, denied
+		return Unknown, errDenied
 	}
 	state := i.check(ctx, g, email)
 	if !i.trusted(ctx, g) || state == Unknown {
-		return Unknown, denied
+		return Unknown, errDenied
 	}
 	if state == Conflict {
-		return Conflict, mismatch
+		return Conflict, errMismatch
 	}
 	return state, nil
 }

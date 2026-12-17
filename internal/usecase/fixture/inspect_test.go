@@ -106,7 +106,7 @@ func (f *sample) verify(t *testing.T, expected State, calls int) {
 }
 func check(t *testing.T, got State, err error, expected State) {
 	t.Helper()
-	if got != expected || (expected == Unknown && err != denied) || (expected == Conflict && err != mismatch) ||
+	if got != expected || (expected == Unknown && err != errDenied) || (expected == Conflict && err != errMismatch) ||
 		((expected == Present || expected == Absent) && err != nil) {
 		t.Fatalf("unexpected state %s (error %v)", got, err)
 	}

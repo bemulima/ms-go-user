@@ -74,7 +74,11 @@ func (dialectStub) Initialize(*gorm.DB) error { return nil }
 func TestFixtureAdapterUsesSilentOwnerLookup(t *testing.T) {
 	d := &driverStub{}
 	pool := sql.OpenDB(connectorStub{db: d})
-	defer pool.Close()
+	defer func() {
+		if err := pool.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 	db, err := gorm.Open(dialectStub{}, &gorm.Config{DisableAutomaticPing: true, ConnPool: pool})
 	if err != nil {
 		t.Fatal(err)
@@ -105,7 +109,9 @@ func TestFixtureAdapterUsesSilentOwnerLookup(t *testing.T) {
 			u.Profile = &domain.UserProfile{ID: "profile", UserID: u.ID}
 			return
 		}
-		q.AddError(gorm.ErrRecordNotFound)
+		if err := q.AddError(gorm.ErrRecordNotFound); !errors.Is(err, gorm.ErrRecordNotFound) {
+			t.Fatalf("unexpected query error: %v", err)
+		}
 	})
 	if err != nil {
 		t.Fatal(err)

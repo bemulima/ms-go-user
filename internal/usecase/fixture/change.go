@@ -70,19 +70,19 @@ type Writer struct {
 
 func (a *AdmissionReader) BindWriter(peer ed25519.PublicKey, decisions Decisions) (*Writer, error) {
 	if a == nil || a.current == nil || decisions == nil || len(peer) != 32 || bytes.Equal(peer, a.ownerKey) || bytes.Equal(peer, a.inspector.key) || [32]byte(peer) == [32]byte{} || [32]byte(peer) == [32]byte{1} {
-		return nil, denied
+		return nil, errDenied
 	}
 	return &Writer{a, bytes.Clone(peer), decisions}, nil
 }
 
 func (w *Writer) Prepare(ctx context.Context, raw, sig []byte, lease, fixtureKey, email string) (Change, error) {
 	if w == nil || w.reader == nil || len(raw) > 1024 || len(sig) != 64 {
-		return Change{}, denied
+		return Change{}, errDenied
 	}
 	raw, sig = bytes.Clone(raw), bytes.Clone(sig)
 	var g Grant
 	if json.Unmarshal(raw, &g) != nil || (g.Action != "seed" && g.Action != "activate") {
-		return Change{}, denied
+		return Change{}, errDenied
 	}
 	a := w.reader
 	state, err := a.Read(ctx, raw, sig, lease, fixtureKey, email)
@@ -91,18 +91,18 @@ func (w *Writer) Prepare(ctx context.Context, raw, sig []byte, lease, fixtureKey
 		before, after, want = "NEW_USER", "ACTIVE", Present
 	}
 	if err != nil || state != string(want) {
-		return Change{}, denied
+		return Change{}, errDenied
 	}
 	id := digest(raw)
 	r, _, _, err := w.decisions(ctx, id)
 	if err != nil || r.Target == nil || !nonzeroHex(r.Variables, 64) || !nonzeroHex(r.Password, 64) || !uuidPattern.MatchString(r.Principal) || strings.Trim(r.Principal, "0-") == "" ||
 		(g.Action == "activate" && g.PrincipalID != r.Principal) {
-		return Change{}, denied
+		return Change{}, errDenied
 	}
 	d := decision{"fixture.change.v1", lease, digest(a.inspector.key), r.Variables, r.Password, before, after, g}
 	approval, err := approvalBytes(g, lease, a.inspector.key)
 	if err != nil {
-		return Change{}, denied
+		return Change{}, errDenied
 	}
 	check := func(c context.Context) bool {
 		if ctx.Err() != nil || c.Err() != nil {
@@ -116,7 +116,7 @@ func (w *Writer) Prepare(ctx context.Context, raw, sig []byte, lease, fixtureKey
 		return e == nil && current == r && ed25519.Verify(w.peer, d.message("ms-go-auth"), auth) && ed25519.Verify(a.ownerKey, d.message("ms-go-user"), user) && a.inspector.trusted(c, g) && ctx.Err() == nil
 	}
 	if !check(ctx) {
-		return Change{}, denied
+		return Change{}, errDenied
 	}
 	return Change{g, r, id, email, lease, check}, nil
 }
