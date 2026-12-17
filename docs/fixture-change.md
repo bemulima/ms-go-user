@@ -2,7 +2,7 @@
 
 Only the trusted TEST supervisor can compose these internal adapters. No public
 route, scenario flag or automatic migration installs them. The dedicated
-test/fixture_decision.sql schema must exist only in the reviewed disposable
+internal/infrastructure/persistence/postgres/testdata/fixture_decision.sql schema must exist only in the reviewed disposable
 database. Never reuse a MAIN pool. Bind one FixtureTarget to a dedicated writer
 and independently verify its identity against the inspector and the held lease.
 Keep all competing writers out for the full operation, including ordinary signup.
